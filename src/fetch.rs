@@ -46,6 +46,11 @@ pub enum Failure {
     Malformed { url: String },
     /// The URL isn't https.
     Scheme { url: Url },
+    /// A hop's host matches none of the job's allowed patterns: an IP
+    /// address, or a host the organization didn't list.
+    Destination { host: String },
+    /// A hop asks for a port other than https's 443.
+    Port { host: String, port: u16 },
     /// The URL carries a user name or password.
     Credentials,
     /// The host has a loopback, private, link-local, metadata or otherwise
@@ -214,6 +219,13 @@ mod tests {
                 url: Url::parse("http://example.com/").unwrap(),
             },
             Failure::Credentials,
+            Failure::Destination {
+                host: "evil.example.net".into(),
+            },
+            Failure::Port {
+                host: "cdn.example.com".into(),
+                port: 8443,
+            },
             Failure::Address {
                 host: "localhost".into(),
                 address: "::1".parse().unwrap(),

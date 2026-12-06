@@ -6,6 +6,7 @@
 //! and [`fetch`] describes what the result says about it.
 
 pub mod fetch;
+pub mod host;
 pub mod job;
 pub mod register;
 

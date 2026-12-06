@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{fetch, Url};
+use crate::{fetch, host, Url};
 
 /// What a relay is asked to do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,12 +25,15 @@ pub enum Action {
     },
     /// GET `url` from the relay's network, sending `user_agent`, and upload
     /// the body if it is at most `limit` bytes (never past
-    /// [`fetch::MAX_BYTES`]). Concourse has already admitted the URL; the
-    /// relay applies its own transport rules on every hop.
+    /// [`fetch::MAX_BYTES`]). Concourse fills `allowed` with the
+    /// organization's destinations for this use; the relay refuses any hop,
+    /// the first or a redirect, whose host none of them names, and applies
+    /// its own transport rules on every hop.
     Fetch {
         url: Url,
         user_agent: String,
         limit: u64,
+        allowed: Vec<host::Pattern>,
     },
 }
 
@@ -187,12 +190,20 @@ mod tests {
                 url: Url::parse("https://cdn.example.com/logo.png").unwrap(),
                 user_agent: "Veere/1.0".into(),
                 limit: fetch::MAX_BYTES,
+                allowed: vec![
+                    host::Pattern::new("cdn.example.com").unwrap(),
+                    host::Pattern::new("*.example.org").unwrap(),
+                ],
             },
         };
         let value = serde_json::to_value(&job).unwrap();
         assert_eq!(value["action"]["type"], "fetch");
         assert_eq!(value["action"]["url"], "https://cdn.example.com/logo.png");
         assert_eq!(value["action"]["limit"], fetch::MAX_BYTES);
+        assert_eq!(
+            value["action"]["allowed"],
+            serde_json::json!(["cdn.example.com", "*.example.org"])
+        );
         assert_eq!(round_trip(&job), job);
         assert_eq!(job.action.target(), Target::Egress);
         assert_eq!(job.action.name(), "fetch");
