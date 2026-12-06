@@ -113,6 +113,30 @@ impl Digest {
     }
 }
 
+impl Failure {
+    /// The failure's `code`, as its JSON carries it: a stable name a log or
+    /// an audit record can keep without the URL some failures hold.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Disabled => "disabled",
+            Self::Malformed { .. } => "malformed",
+            Self::Scheme { .. } => "scheme",
+            Self::Destination { .. } => "destination",
+            Self::Port { .. } => "port",
+            Self::Credentials => "credentials",
+            Self::Address { .. } => "address",
+            Self::Unresolved { .. } => "unresolved",
+            Self::Redirects => "redirects",
+            Self::Downgrade => "downgrade",
+            Self::Status { .. } => "status",
+            Self::TooLarge { .. } => "too_large",
+            Self::Timeout => "timeout",
+            Self::Network { .. } => "network",
+            Self::Upload { .. } => "upload",
+        }
+    }
+}
+
 impl fmt::Display for Digest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for byte in self.0 {
@@ -325,6 +349,8 @@ mod tests {
             let json = serde_json::to_string(&failure).unwrap();
             let parsed: Failure = serde_json::from_str(&json).unwrap();
             assert_eq!(parsed, failure, "{json}");
+            let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert_eq!(value["code"], failure.code(), "{json}");
         }
     }
 }
