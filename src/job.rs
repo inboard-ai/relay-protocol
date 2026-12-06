@@ -252,8 +252,14 @@ mod tests {
             outcome: Outcome::Fetched(fetch::Fetched {
                 http_status: 200,
                 final_url: Url::parse("https://cdn.example.com/logo.png").unwrap(),
+                redirects: vec![fetch::Hop {
+                    url: Url::parse("https://example.com/logo.png").unwrap(),
+                    status: 302,
+                    duration_ms: 3,
+                }],
                 length: 4,
                 sha256: fetch::Digest::of(b"logo"),
+                duration_ms: 9,
             }),
         };
         let value = serde_json::to_value(&result).unwrap();
@@ -261,6 +267,13 @@ mod tests {
         assert_eq!(value["http_status"], 200);
         assert_eq!(value["length"], 4);
         assert_eq!(value["sha256"], fetch::Digest::of(b"logo").to_string());
+        assert_eq!(value["duration_ms"], 9);
+        assert_eq!(
+            value["redirects"],
+            serde_json::json!([
+                { "url": "https://example.com/logo.png", "status": 302, "duration_ms": 3 }
+            ])
+        );
         assert_eq!(round_trip(&result), result);
     }
 

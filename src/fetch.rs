@@ -26,14 +26,32 @@ pub const TIMEOUT: Duration = Duration::from_secs(60);
 /// A fetch that returned a body.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fetched {
-    /// The HTTP status of the final response.
+    /// The HTTP status of the final response. It isn't named `status`
+    /// because a job result already uses that key for its outcome.
     pub http_status: u16,
     /// The URL that served the body, once redirects were followed.
     pub final_url: Url,
+    /// The redirects the relay followed, in order. Empty when the first URL
+    /// answered; never longer than the relay's redirect limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub redirects: Vec<Hop>,
     /// The body's length in bytes.
     pub length: u64,
     /// The body's SHA-256.
     pub sha256: Digest,
+    /// How long the whole fetch took, redirects and body included.
+    pub duration_ms: u32,
+}
+
+/// One redirect the relay followed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hop {
+    /// The URL that answered with the redirect.
+    pub url: Url,
+    /// The redirect's 3xx status.
+    pub status: u16,
+    /// How long the hop's request took.
+    pub duration_ms: u32,
 }
 
 /// Why a fetch returned no body.
@@ -186,11 +204,63 @@ mod tests {
         let fetched = Fetched {
             http_status: 200,
             final_url: Url::parse("https://cdn.example.com/logo.png").unwrap(),
+            redirects: Vec::new(),
             length: 4,
             sha256: Digest::of(b"logo"),
+            duration_ms: 12,
         };
         let json = serde_json::to_string(&fetched).unwrap();
         let parsed: Fetched = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, fetched);
+    }
+
+    #[test]
+    fn fetched_without_redirects_leaves_the_field_out() {
+        let fetched = Fetched {
+            http_status: 200,
+            final_url: Url::parse("https://cdn.example.com/logo.png").unwrap(),
+            redirects: Vec::new(),
+            length: 4,
+            sha256: Digest::of(b"logo"),
+            duration_ms: 12,
+        };
+        let value = serde_json::to_value(&fetched).unwrap();
+        assert!(value.get("redirects").is_none(), "{value}");
+        let parsed: Fetched = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed, fetched);
+    }
+
+    #[test]
+    fn fetched_redirects_round_trip_in_order() {
+        let fetched = Fetched {
+            http_status: 200,
+            final_url: Url::parse("https://cdn.example.com/logo.png").unwrap(),
+            redirects: vec![
+                Hop {
+                    url: Url::parse("https://example.com/logo.png").unwrap(),
+                    status: 301,
+                    duration_ms: 5,
+                },
+                Hop {
+                    url: Url::parse("https://www.example.com/logo.png").unwrap(),
+                    status: 302,
+                    duration_ms: 7,
+                },
+            ],
+            length: 4,
+            sha256: Digest::of(b"logo"),
+            duration_ms: 30,
+        };
+        let value = serde_json::to_value(&fetched).unwrap();
+        assert_eq!(
+            value["redirects"],
+            serde_json::json!([
+                { "url": "https://example.com/logo.png", "status": 301, "duration_ms": 5 },
+                { "url": "https://www.example.com/logo.png", "status": 302, "duration_ms": 7 }
+            ])
+        );
+        assert_eq!(value["duration_ms"], 30);
+        let parsed: Fetched = serde_json::from_value(value).unwrap();
         assert_eq!(parsed, fetched);
     }
 
